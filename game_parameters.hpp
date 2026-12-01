@@ -14,4 +14,12 @@ struct Parameters {
         "assets/fonts/RobotoMono-Regular.ttf";
 
     static constexpr unsigned int menu_text_size = 40;
+
+    // Entity settings
+    static constexpr float entity_size = 12.f;
+
+    // Ghost settings
+    static constexpr int ghost_count = 4;
+
+    static constexpr float ghost_spacing = 100.f;
 };

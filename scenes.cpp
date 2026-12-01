@@ -3,6 +3,9 @@
 #include "renderer.hpp"
 #include <stdexcept>
 
+#include "components.hpp"
+#include <array>
+
 using param = Parameters;
 using gs = GameSystem;
 
@@ -84,7 +87,111 @@ void MenuScene::render() {
 
 void GameScene::load() {
 
-    // Pacman gameplay will be added later
+    // Remove any previously created entities
+    em.list.clear();
+
+    const float radius = param::entity_size;
+
+    // ====================
+    // Create Pacman
+    // ====================
+
+    {
+        std::shared_ptr<Entity> player =
+            std::make_shared<Entity>();
+
+        // Add shape component
+        std::shared_ptr<ShapeComponent> shape =
+            player->add_component<ShapeComponent>();
+
+        // Create circle
+        shape->set_shape<sf::CircleShape>(radius);
+
+        // Set player colour
+        shape->get_shape().setFillColor(
+            sf::Color::Yellow
+        );
+
+        // Set origin to centre
+        shape->get_shape().setOrigin(
+            radius,
+            radius
+        );
+
+        // Set player starting position
+        player->set_position(
+            sf::Vector2f(
+                param::game_width / 2.f,
+                param::game_height * 2.f / 3.f
+            )
+        );
+
+        // Add player to entity manager
+        em.list.push_back(player);
+    }
+
+
+    // ====================
+    // Ghost colours
+    // ====================
+
+    const std::array<sf::Color, 4> ghost_cols = {
+
+        sf::Color(208, 62, 25),    // Blinky
+
+        sf::Color(219, 133, 28),   // Clyde
+
+        sf::Color(70, 191, 238),   // Inky
+
+        sf::Color(234, 130, 229)   // Pinky
+    };
+
+
+    // Calculate starting horizontal position
+    const float start_x =
+        (param::game_width -
+            (param::ghost_count - 1) *
+            param::ghost_spacing) / 2.f;
+
+
+    // ====================
+    // Create ghosts
+    // ====================
+
+    for (int i = 0; i < param::ghost_count; ++i) {
+
+        std::shared_ptr<Entity> ghost =
+            std::make_shared<Entity>();
+
+        // Add shape component
+        std::shared_ptr<ShapeComponent> shape =
+            ghost->add_component<ShapeComponent>();
+
+        // Create circle
+        shape->set_shape<sf::CircleShape>(radius);
+
+        // Set ghost colour
+        shape->get_shape().setFillColor(
+            ghost_cols[i % ghost_cols.size()]
+        );
+
+        // Set origin to centre
+        shape->get_shape().setOrigin(
+            radius,
+            radius
+        );
+
+        // Set ghost starting position
+        ghost->set_position(
+            sf::Vector2f(
+                start_x + i * param::ghost_spacing,
+                param::game_height / 3.f
+            )
+        );
+
+        // Add ghost to entity manager
+        em.list.push_back(ghost);
+    }
 }
 
 void GameScene::update(const float& dt) {

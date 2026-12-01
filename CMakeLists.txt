@@ -32,8 +32,8 @@ target_link_libraries(tile_level PUBLIC sfml-graphics)
 add_library(engine STATIC
     engine/game_system.hpp
     engine/game_system.cpp
-    engine/entity.hpp
-    engine/entity.cpp
+    engine/ecm.hpp
+    engine/ecm.cpp
     engine/renderer.hpp
     engine/renderer.cpp
 )
@@ -46,11 +46,15 @@ target_link_libraries(engine PUBLIC sfml-graphics)
 
 #### Pacman Executable ####
 
+#### Pacman Executable ####
+
 add_executable(pacman
     main.cpp
     game_parameters.hpp
     scenes.hpp
     scenes.cpp
+    components.hpp
+    components.cpp
 )
 
 target_link_libraries(pacman PRIVATE
