@@ -5,7 +5,6 @@
 // Entity implementation
 // ====================
 
-// Constructor
 Entity::Entity()
     : _position(0.f, 0.f),
     _rotation(0.f),
@@ -14,14 +13,11 @@ Entity::Entity()
     _for_deletion(false) {
 }
 
-// Destructor
 Entity::~Entity() = default;
-
 
 // Update all components
 void Entity::update(const float& dt) {
 
-    // Do not update inactive entities
     if (!_alive || _for_deletion) {
         return;
     }
@@ -51,11 +47,9 @@ void Entity::update(const float& dt) {
     );
 }
 
-
 // Render all components
 void Entity::render() {
 
-    // Do not render invisible entities
     if (!_visible || _for_deletion) {
         return;
     }
@@ -68,7 +62,6 @@ void Entity::render() {
         }
     }
 }
-
 
 // ====================
 // Position functions
@@ -86,7 +79,6 @@ void Entity::set_position(
     _position = position;
 }
 
-
 // ====================
 // Rotation functions
 // ====================
@@ -100,7 +92,6 @@ void Entity::set_rotation(float rotation) {
 
     _rotation = rotation;
 }
-
 
 // ====================
 // Alive functions
@@ -116,7 +107,6 @@ void Entity::set_alive(bool alive) {
     _alive = alive;
 }
 
-
 // ====================
 // Visibility functions
 // ====================
@@ -131,7 +121,6 @@ void Entity::set_visible(bool visible) {
     _visible = visible;
 }
 
-
 // ====================
 // Deletion functions
 // ====================
@@ -145,7 +134,6 @@ void Entity::set_for_delete() {
 
     _for_deletion = true;
 }
-
 
 // ====================
 // Component implementation
@@ -168,14 +156,12 @@ void Component::set_for_delete() {
     _for_deletion = true;
 }
 
-
 // ====================
 // Entity Manager
 // ====================
 
 void EntityManager::update(const float& dt) {
 
-    // Update all entities
     for (const auto& ent : list) {
 
         if (!ent->is_for_deletion()) {
@@ -203,7 +189,6 @@ void EntityManager::update(const float& dt) {
 
 void EntityManager::render() {
 
-    // Render all entities
     for (const auto& ent : list) {
 
         ent->render();

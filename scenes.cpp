@@ -1,15 +1,22 @@
 #include "scenes.hpp"
 #include "game_parameters.hpp"
 #include "renderer.hpp"
-#include <stdexcept>
-
 #include "components.hpp"
+#include "level_system.hpp"
+
+#include <stdexcept>
 #include <array>
+#include <cmath>
+#include <random>
+#include <algorithm>
+#include <string>
 
 using param = Parameters;
 using gs = GameSystem;
+using ls = LevelSystem;
 
-// Define shared scene pointers
+
+// Define shared scenes
 std::shared_ptr<Scene> Scenes::menu;
 
 std::shared_ptr<Scene> Scenes::game;
@@ -21,7 +28,6 @@ std::shared_ptr<Scene> Scenes::game;
 
 void MenuScene::load() {
 
-    // Load the menu font
     if (!_font.loadFromFile(param::font_path)) {
 
         throw std::runtime_error(
@@ -29,7 +35,6 @@ void MenuScene::load() {
         );
     }
 
-    // Set up menu text
     _text.setFont(_font);
 
     _text.setString("Almost Pacman");
@@ -40,17 +45,14 @@ void MenuScene::load() {
 
     _text.setFillColor(sf::Color::White);
 
-    // Calculate text dimensions
     sf::FloatRect bounds =
         _text.getLocalBounds();
 
-    // Centre text origin
     _text.setOrigin(
         bounds.left + bounds.width / 2.f,
         bounds.top + bounds.height / 2.f
     );
 
-    // Position text in centre of window
     _text.setPosition(
         param::game_width / 2.f,
         param::game_height / 2.f
@@ -59,7 +61,6 @@ void MenuScene::load() {
 
 void MenuScene::update(const float& dt) {
 
-    // Space switches to game scene
     if (sf::Keyboard::isKeyPressed(
         sf::Keyboard::Space)) {
 
@@ -73,60 +74,90 @@ void MenuScene::update(const float& dt) {
 
 void MenuScene::render() {
 
-    // Add text to renderer queue
     Renderer::queue(&_text);
 
-    // Render scene entities
     Scene::render();
 }
 
 
 // ====================
-// Game Scene
+// Load Game Scene
 // ====================
 
 void GameScene::load() {
 
-    // Remove any previously created entities
-    em.list.clear();
+    // Clear any existing entities
+    unload();
+
+    // Load Pacman level
+    ls::load_level(
+        param::maze_path,
+        param::tile_size
+    );
+
+    // Set wall colour
+    ls::set_color(
+        ls::WALL,
+        sf::Color(38, 57, 173)
+    );
+
+    // Load score font
+    if (!_font.loadFromFile(param::font_path)) {
+
+        throw std::runtime_error(
+            "Failed to load game font"
+        );
+    }
+
+    _text.setFont(_font);
+
+    _text.setCharacterSize(
+        param::score_text_size
+    );
+
+    _text.setFillColor(sf::Color::White);
+
+    _text.setPosition(
+        10.f,
+        ls::get_height() *
+        param::tile_size + 8.f
+    );
 
     const float radius = param::entity_size;
+
 
     // ====================
     // Create Pacman
     // ====================
 
     {
-        std::shared_ptr<Entity> player =
+        auto player =
             std::make_shared<Entity>();
 
-        // Add shape component
-        std::shared_ptr<ShapeComponent> shape =
+        auto shape =
             player->add_component<ShapeComponent>();
 
-        // Create circle
-        shape->set_shape<sf::CircleShape>(radius);
+        shape->set_shape<sf::CircleShape>(
+            radius
+        );
 
-        // Set player colour
         shape->get_shape().setFillColor(
             sf::Color::Yellow
         );
 
-        // Set origin to centre
         shape->get_shape().setOrigin(
             radius,
             radius
         );
 
-        // Set player starting position
-        player->set_position(
-            sf::Vector2f(
-                param::game_width / 2.f,
-                param::game_height * 2.f / 3.f
-            )
-        );
+        player->add_component<
+            PlayerMovementComponent
+        >();
 
-        // Add player to entity manager
+        // Store reference to player
+        _player = player;
+
+        // Add to entity manager
         em.list.push_back(player);
     }
 
@@ -147,56 +178,282 @@ void GameScene::load() {
     };
 
 
-    // Calculate starting horizontal position
-    const float start_x =
-        (param::game_width -
-            (param::ghost_count - 1) *
-            param::ghost_spacing) / 2.f;
-
-
     // ====================
     // Create ghosts
     // ====================
 
     for (int i = 0; i < param::ghost_count; ++i) {
 
-        std::shared_ptr<Entity> ghost =
+        auto ghost =
             std::make_shared<Entity>();
 
-        // Add shape component
-        std::shared_ptr<ShapeComponent> shape =
+        auto shape =
             ghost->add_component<ShapeComponent>();
 
-        // Create circle
-        shape->set_shape<sf::CircleShape>(radius);
+        shape->set_shape<sf::CircleShape>(
+            radius
+        );
 
-        // Set ghost colour
         shape->get_shape().setFillColor(
             ghost_cols[i % ghost_cols.size()]
         );
 
-        // Set origin to centre
         shape->get_shape().setOrigin(
             radius,
             radius
         );
 
-        // Set ghost starting position
+        ghost->add_component<EnemyAIComponent>();
+
+        // Store ghost reference
+        _ghosts.push_back(ghost);
+
+        // Add to entity manager
+        em.list.push_back(ghost);
+    }
+
+    // Set starting positions
+    // and create collectible nibbles
+    respawn();
+}
+
+
+// ====================
+// Create a nibble
+// ====================
+
+std::shared_ptr<Entity> GameScene::_make_nibble(
+    const sf::Vector2i& pos,
+    bool big
+) {
+
+    auto nibble =
+        std::make_shared<Entity>();
+
+    auto shape =
+        nibble->add_component<ShapeComponent>();
+
+    const float radius =
+        big
+        ? param::big_nibble_size
+        : param::small_nibble_size;
+
+    shape->set_shape<sf::CircleShape>(
+        radius
+    );
+
+    // Set nibble colour
+    if (big) {
+
+        shape->get_shape().setFillColor(
+            sf::Color(70, 191, 238)
+        );
+    }
+    else {
+
+        shape->get_shape().setFillColor(
+            sf::Color::White
+        );
+    }
+
+    // Centre shape origin
+    shape->get_shape().setOrigin(
+        radius,
+        radius
+    );
+
+    // Add pickup behaviour
+    nibble->add_component<PickupComponent>(
+        big,
+        em,
+        _score
+    );
+
+    // Calculate centre of tile
+    const float half_tile =
+        param::tile_size / 2.f;
+
+    nibble->set_position(
+
+        ls::get_tile_position(pos) +
+
+        sf::Vector2f(
+            half_tile,
+            half_tile
+        )
+    );
+
+    return nibble;
+}
+
+
+// ====================
+// Respawn
+// ====================
+
+void GameScene::respawn() {
+
+    // Preserve high score
+    _high_score = std::max(
+        _high_score,
+        _score
+    );
+
+    // Reset current score
+    _score = 0;
+
+    _score_clock.restart();
+
+
+    // ====================
+    // Respawn Pacman
+    // ====================
+
+    _player->set_position(
+        ls::get_start_position()
+    );
+
+    auto player_movement =
+        _player->get_compatible_component<
+        ActorMovementComponent
+        >();
+
+    if (!player_movement.empty()) {
+
+        player_movement[0]->set_speed(
+            param::player_speed
+        );
+
+        player_movement[0]->reset_motion();
+    }
+
+
+    // ====================
+    // Respawn ghosts
+    // ====================
+
+    std::vector<sf::Vector2i> ghost_spawns =
+        ls::find_tiles(ls::ENEMY);
+
+    if (ghost_spawns.empty()) {
+
+        throw std::runtime_error(
+            "No ghost spawn tiles found!"
+        );
+    }
+
+    static std::mt19937 generator(
+        std::random_device{}()
+    );
+
+    // Randomise spawn positions
+    std::shuffle(
+        ghost_spawns.begin(),
+        ghost_spawns.end(),
+        generator
+    );
+
+    const float half_tile =
+        param::tile_size / 2.f;
+
+    for (size_t i = 0; i < _ghosts.size(); ++i) {
+
+        auto& ghost = _ghosts[i];
+
+        // Centre ghost on selected tile
         ghost->set_position(
+
+            ls::get_tile_position(
+                ghost_spawns[
+                    i % ghost_spawns.size()
+                ]
+            ) +
+
             sf::Vector2f(
-                start_x + i * param::ghost_spacing,
-                param::game_height / 3.f
+                half_tile,
+                half_tile
             )
         );
 
-        // Add ghost to entity manager
-        em.list.push_back(ghost);
+        auto movement =
+            ghost->get_components<
+            EnemyAIComponent
+            >();
+
+        if (!movement.empty()) {
+
+            movement[0]->set_speed(
+                param::ghost_speed
+            );
+
+            movement[0]->reset_ai();
+        }
     }
+
+
+    // ====================
+    // Reset nibbles
+    // ====================
+
+    _nibbles.list.clear();
+
+
+    // Create white nibbles
+    std::vector<sf::Vector2i> nibbleLoc =
+        ls::find_tiles(ls::EMPTY);
+
+    for (const sf::Vector2i& nl : nibbleLoc) {
+
+        _nibbles.list.push_back(
+            _make_nibble(nl, false)
+        );
+    }
+
+
+    // Create blue nibbles
+    nibbleLoc =
+        ls::find_tiles(ls::WAYPOINT);
+
+    for (const sf::Vector2i& nl : nibbleLoc) {
+
+        _nibbles.list.push_back(
+            _make_nibble(nl, true)
+        );
+    }
+
+    _update_score();
 }
+
+
+// ====================
+// Update score display
+// ====================
+
+void GameScene::_update_score() {
+
+    _high_score = std::max(
+        _high_score,
+        _score
+    );
+
+    _text.setString(
+
+        "Score: " +
+        std::to_string(_score) +
+
+        "     High score: " +
+        std::to_string(_high_score)
+    );
+}
+
+
+// ====================
+// Update Game Scene
+// ====================
 
 void GameScene::update(const float& dt) {
 
-    // Tab switches back to menu
+    // Return to menu
     if (sf::Keyboard::isKeyPressed(
         sf::Keyboard::Tab)) {
 
@@ -205,16 +462,93 @@ void GameScene::update(const float& dt) {
         return;
     }
 
+    // Update player and ghosts
     Scene::update(dt);
+
+
+    // Lambda to calculate distance
+    auto vect_distance = [](
+        sf::Vector2f a,
+        sf::Vector2f b
+        ) -> float {
+
+            return std::sqrt(
+
+                (a.x - b.x) * (a.x - b.x) +
+
+                (a.y - b.y) * (a.y - b.y)
+            );
+        };
+
+
+    // ====================
+    // Ghost collisions
+    // ====================
+
+    for (const auto& ghost : _ghosts) {
+
+        float distance = vect_distance(
+
+            ghost->get_position(),
+
+            _player->get_position()
+        );
+
+        // Check whether the circles overlap
+        if (distance < param::entity_size * 2.f) {
+
+            respawn();
+
+            return;
+        }
+    }
+
+
+    // Update all collectible nibbles
+    _nibbles.update(dt);
+
+    // Update score display
+    _update_score();
+
+    // Start a new round when all nibbles are gone
+    if (_nibbles.list.empty()) {
+
+        respawn();
+    }
 }
+
+
+// ====================
+// Render Game Scene
+// ====================
 
 void GameScene::render() {
 
-    // Render scene entities
+    // Draw maze first
+    ls::render(Renderer::get_window());
+
+    // Queue collectible nibbles
+    _nibbles.render();
+
+    // Queue Pacman and ghosts
     Scene::render();
+
+    // Queue score text
+    Renderer::queue(&_text);
 }
 
-void GameScene::respawn() {
 
-    // Respawn logic will be added later
+// ====================
+// Unload Game Scene
+// ====================
+
+void GameScene::unload() {
+
+    _nibbles.list.clear();
+
+    _ghosts.clear();
+
+    _player.reset();
+
+    Scene::unload();
 }

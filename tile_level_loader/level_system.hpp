@@ -44,6 +44,7 @@ public:
     static int get_height();
     static int get_width();
     static sf::Vector2f get_start_position();
+    static std::vector<sf::Vector2i> find_tiles(Tile t);
 
 protected:
 

@@ -353,3 +353,23 @@ void LevelSystem::render(sf::RenderWindow& window) {
         window.draw(*sprite);
     }
 }
+
+std::vector<sf::Vector2i> LevelSystem::find_tiles(Tile t) {
+
+    std::vector<sf::Vector2i> positions;
+
+    for (int y = 0; y < get_height(); ++y) {
+
+        for (int x = 0; x < get_width(); ++x) {
+
+            if (get_tile(sf::Vector2i(x, y)) == t) {
+
+                positions.push_back(
+                    sf::Vector2i(x, y)
+                );
+            }
+        }
+    }
+
+    return positions;
+}
